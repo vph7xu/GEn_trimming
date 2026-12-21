@@ -2,6 +2,7 @@
 //////////////////////////////////////////////////////////
 //   Created by Provakar Datta
 //   Modified by Sean Jeffas, sj9ry@virginia.edu
+//   Modified by Vimukthi Haththotuwa Gamage, vph7xu@virginia.edu
 //   Updated: finite-value protections for SIMC weights/kinematics,
 //            robust normalization checks, deterministic coinCut,
 //            binding of bb.tr.x/y/th/ph, and Provakar RS absolute-yield
@@ -356,9 +357,21 @@ int QuasiElastic_sim_simc_ana(
   double mc_simc_fnucl = 0.0;
   double mc_simc_weight = 0.0;
 
+  //Generate electron and recoil nucleon momenta
+  double mc_epx = 0.0, mc_epy = 0.0, mc_epz = 0.0;
+  double mc_npx = 0.0, mc_npy = 0.0, mc_npz = 0.0;
+
   vector<string> mc = {"mc_sigma","mc_omega","mc_fnucl","simc_fnucl","simc_Weight"};
   vector<void*> mc_mem = {&mc_sigma,&mc_omega,&mc_fnucl,&mc_simc_fnucl,&mc_simc_weight};
   setrootvar::setbranch(C,"MC",mc,mc_mem);
+
+  setrootvar::setbranch(C, "MC", "mc_epx", &mc_epx);
+  setrootvar::setbranch(C, "MC", "mc_epy", &mc_epy);
+  setrootvar::setbranch(C, "MC", "mc_epz", &mc_epz);
+  
+  setrootvar::setbranch(C, "MC", "mc_npx", &mc_npx);
+  setrootvar::setbranch(C, "MC", "mc_npy", &mc_npy);
+  setrootvar::setbranch(C, "MC", "mc_npz", &mc_npz);
 
   double mc_vx[maxNtr] = {0.0};
   double mc_vy[maxNtr] = {0.0};
@@ -435,6 +448,22 @@ int QuasiElastic_sim_simc_ana(
   double T_mc_sigma = 0.0;  Tout->Branch("mc_sigma", &T_mc_sigma, "mc_sigma/D");
   double T_mc_omega = 0.0;  Tout->Branch("mc_omega", &T_mc_omega, "mc_omega/D");
   double T_fnucl = 0.0;     Tout->Branch("fnucl", &T_fnucl, "fnucl/D");
+
+  double T_epx = 0.0; 	     Tout->Branch("epx", &T_epx,"epx/D");
+  double T_epy = 0.0; 	     Tout->Branch("epy", &T_epy,"epy/D");
+  double T_epz = 0.0; 	     Tout->Branch("epz", &T_epz,"epz/D");
+  double T_npx = 0.0; 	     Tout->Branch("npx", &T_npx,"npx/D");
+  double T_npy = 0.0; 	     Tout->Branch("npy", &T_npy,"npy/D");
+  double T_npz = 0.0; 	     Tout->Branch("npz", &T_npz,"npz/D");
+
+  double T_Pm;               Tout->Branch("Pm", &T_Pm, "Pm/D");
+  double T_Pmx;              Tout->Branch("Pmx", &T_Pmx, "Pmx/D");
+  double T_Pmy;              Tout->Branch("Pmy", &T_Pmy, "Pmy/D");
+  double T_Pmz;              Tout->Branch("Pmz", &T_Pmz, "Pmz/D");
+
+  double T_qmag;             Tout->Branch("qmag", &T_qmag, "qmag/D");
+  double T_pN;               Tout->Branch("pN", &T_pN, "pN/D");
+  double T_theta_pq_true;    Tout->Branch("theta_pq_true", &T_theta_pq_true, "theta_pq_true/D");
 
   bool fiduCut = false;      Tout->Branch("fiduCut", &fiduCut, "fiduCut/B");
   bool coinCut = true;       Tout->Branch("coinCut", &coinCut, "coinCut/B");
@@ -983,6 +1012,44 @@ int QuasiElastic_sim_simc_ana(
     // Make the behavior explicit and deterministic instead of leaving
     // coinCut uninitialized.
     coinCut = true;
+
+    //Validate MC truth momenta
+    if(!std::isfinite(mc_epx) || !std::isfinite(mc_epy) || !std::isfinite(mc_epz) 
+		    || !std::isfinite(mc_npx) || !std::isfinite(mc_npy) || !std::isfinite(mc_npz)){
+      n_bad_kinematics++;
+      continue;
+    }
+
+    //Generated electron and nucleon momentum vectors
+    TVector3 pe_true(mc_epx, mc_epy, mc_epz);
+    TVector3 pN_true(mc_npx, mc_npy, mc_npz);
+
+    //Incident electron momentum
+    TVector3 k_beam(0.0,0.0,ebeam_corr);
+    
+    //Three-momentum transfer
+    TVector3 q_true = k_beam - pe_true;
+
+    //Missing momentum
+    TVector3 pmiss = pN_true - q_true;
+
+    T_epx = mc_epx;
+    T_epy = mc_epy;
+    T_epz = mc_epz;
+
+    T_npx = mc_npx;
+    T_npy = mc_npy;
+    T_npz = mc_npz;
+
+    T_Pm = pmiss.Mag();
+    T_Pmx = pmiss.X();
+    T_Pmy = pmiss.Y();
+    T_Pmz = pmiss.Z();
+
+    T_qmag = q_true.Mag();
+    T_pN = pN_true.Mag();
+
+    T_theta_pq_true = pN_true.Angle(q_true);
 
     // --------------------------------------------------------------
     // Final guard: do not write any event containing NaN/Inf
